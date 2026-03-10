@@ -79,7 +79,8 @@ class GeminiImagenGenerator(ContentGenerator):
             )
 
     def is_available(self) -> bool:
-        return self.client is not None and self.config.gemini_imagen.api_key is not None
+        # 暂时禁用 Gemini Imagen，直接使用 Unsplash
+        return False
 
     def generate(self, request: ContentRequest) -> Optional[GeneratedContent]:
         if not self.is_available():
