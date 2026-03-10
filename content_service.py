@@ -65,9 +65,17 @@ class GeminiImagenGenerator(ContentGenerator):
         super().__init__(config)
         self.client = None
         if config.gemini_imagen.api_key:
+            # 添加更好的请求配置以避免被阻止
             self.client = OpenAI(
                 api_key=config.gemini_imagen.api_key,
-                base_url=config.gemini_imagen.base_url
+                base_url=config.gemini_imagen.base_url,
+                timeout=60.0,  # 增加超时时间
+                max_retries=3,  # 增加重试次数
+                default_headers={
+                    "User-Agent": "Mozilla/5.0 (compatible; Moning/1.0)",
+                    "Accept": "application/json",
+                    "Accept-Language": "en-US,en;q=0.9"
+                }
             )
 
     def is_available(self) -> bool:
