@@ -209,12 +209,15 @@ def main():
     print("🚀 开始 Moning 项目重构验证测试")
 
     # 检查必要的环境变量
-    required_env_vars = ["GROK_API_KEY", "UNSPLASH_ACCESS_KEY", "GITHUB_TOKEN", "GITHUB_REPO"]
+    required_env_vars = ["GITHUB_TOKEN", "GITHUB_REPO"]
     missing_vars = [var for var in required_env_vars if not os.environ.get(var)]
 
     if missing_vars:
         print(f"\n⚠️  缺少必要的环境变量: {', '.join(missing_vars)}")
         print("某些测试可能会失败，但系统架构测试仍会继续")
+
+    if not os.environ.get("MENGMAAI_API_KEY", "").strip():
+        print("\nℹ️  未设置 MENGMAAI_API_KEY，将跳过 AI 生图，使用可选的 Unsplash 或静态图")
 
     test_results = []
 

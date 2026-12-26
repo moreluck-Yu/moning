@@ -2,7 +2,7 @@
 
 ## 项目概述
 
-Moning 是一个智能化的个人习惯养成系统，通过 AI 驱动的多模态内容生成和多平台分发，实现早起打卡和单词学习的数字化仪式感。
+Moning 是一个智能化的个人习惯养成系统，通过 AI 驱动的多模态内容生成与多平台分发，构建可持续的早起打卡仪式感。当前代码库聚焦早起打卡链路，旧版文档中提到的单词学习模块属于历史/规划内容。
 
 ## 核心文档索引
 
@@ -27,8 +27,7 @@ Moning 是一个智能化的个人习惯养成系统，通过 AI 驱动的多模
 
 ### 🗺️ 发展规划文档
 - **[ROADMAP.md](ROADMAP.md)** - 系统演进路线图
-  - 四阶段发展规划：系统化重构 → 智能化升级 → 社交化扩展 → 平台化发展
-  - 技术架构演进策略
+  - 阶段性发展规划与演进策略
   - 风险管理与成功指标定义
 
 ### 🔍 经验总结文档
@@ -39,52 +38,44 @@ Moning 是一个智能化的个人习惯养成系统，通过 AI 驱动的多模
 
 ### ⚙️ 配置与部署文档
 - **[UNSPLASH_SETUP.md](UNSPLASH_SETUP.md)** - Unsplash API 配置指南
-- **[OPENROUTER_SETUP.md](OPENROUTER_SETUP.md)** - OpenRouter API 配置指南
+- **[GITHUB_SECRETS_SETUP.md](GITHUB_SECRETS_SETUP.md)** - GitHub Secrets 配置指南
 
 ## 核心代码模块
 
 ### 🌅 早起打卡系统
-- **[get_up.py](get_up.py)** - 早起打卡主程序 (809行)
-  - 诗词获取与主题分析
-  - AI 图片生成 (Gemini Imagen API)
-  - 智能图片匹配 (Unsplash API)
-  - 多平台内容发布 (GitHub + Telegram)
-  - 年度进度追踪
-
-### 📚 单词学习系统
-- **[cichang.py](cichang.py)** - 单词学习程序 (199行)
-  - 沪江小D API 集成
-  - AI 故事生成 (OpenAI)
-  - TTS 语音合成
-  - Telegram 多媒体推送
+- **[moning_main.py](moning_main.py)** - 主程序入口与命令行参数
+- **[content_service.py](content_service.py)** - 内容生成服务（AI 生成 → Unsplash → 静态兜底）
+- **[publishing_service.py](publishing_service.py)** - 多平台发布服务（GitHub、Telegram）
+- **[config.py](config.py)** - 统一配置与环境变量管理
+- **[error_handler.py](error_handler.py)** - 统一错误处理与恢复策略
+- **[metrics.py](metrics.py)** - 指标与监控系统
+- **[test_system.py](test_system.py)** - 系统功能测试脚本
 
 ### 📁 数据与资源
-- **[knowledge.txt](knowledge.txt)** - 知识库文件索引
 - **[OUT_DIR/](OUT_DIR/)** - 生成内容输出目录
   - 按日期组织的图片文件
-  - AI生成、智能匹配、静态备选图片分类存储
+  - AI 生成、智能匹配、静态备选图片分类存储
 
 ## 技术架构概览
 
 ### 系统架构
 ```
-┌─────────────────┐    ┌─────────────────┐
-│   Content Gen   │    │   Learning Sys  │
-│   (get_up.py)   │    │  (cichang.py)   │
-└─────────┬───────┘    └─────────┬───────┘
-          │                      │
-          ▼                      ▼
+┌───────────────────────────┐
+│        moning_main.py     │
+└──────────────┬────────────┘
+               │
+               ▼
 ┌─────────────────────────────────────────┐
-│           AI Services Layer             │
-│  ┌─────────┐ ┌─────────┐ ┌─────────┐   │
-│  │ Gemini  │ │ OpenAI  │ │Unsplash │   │
-│  │ Imagen  │ │   API   │ │   API   │   │
-│  └─────────┘ └─────────┘ └─────────┘   │
+│       ContentGenerationService         │
+│  ┌────────────┐ ┌────────────┐ ┌──────┐ │
+│  │ mengmaai   │ │ Unsplash   │ │Static│ │
+│  │ Image API  │ │   API      │ │ Img  │ │
+│  └────────────┘ └────────────┘ └──────┘ │
 └─────────────────┬───────────────────────┘
                   │
                   ▼
 ┌─────────────────────────────────────────┐
-│         Distribution Layer              │
+│         PublishingService               │
 │  ┌─────────┐ ┌─────────┐ ┌─────────┐   │
 │  │ GitHub  │ │Telegram │ │  Local  │   │
 │  │ Issues  │ │   Bot   │ │ Storage │   │
@@ -93,16 +84,17 @@ Moning 是一个智能化的个人习惯养成系统，通过 AI 驱动的多模
 ```
 
 ### 核心设计原则
-1. **优雅降级** - AI生成 → API匹配 → 静态备选的多层保障
-2. **多模态融合** - 文字 + 图片 + 音频的沉浸式体验
+1. **优雅降级** - AI 生成 → API 匹配 → 静态备选 → 文本模式
+2. **多模态融合** - 文字 + 图片 +（可选）音频
 3. **认知外化** - 将个人习惯数字化为可检索的知识资产
 
 ## 快速导航
 
 ### 🚀 快速开始
-1. 查看 [requirements.txt](requirements.txt) 安装依赖
-2. 参考 [UNSPLASH_SETUP.md](UNSPLASH_SETUP.md) 配置 API
-3. 运行 `python get_up.py --dry-run` 测试系统
+1. 安装依赖：`pip install -r requirements.txt`
+2. 配置 `GITHUB_TOKEN`、`GITHUB_REPO`；配图使用 `LE_API_KEY`（英文提示词）、`MENGMAAI_API_KEY`（生图）和 `UNSPLASH_ACCESS_KEY`（备用图库），详见 [配置指南](GITHUB_SECRETS_SETUP.md)。
+3. 配置检查：`python moning_main.py --config-check`
+4. 测试运行：`python moning_main.py --dry-run`
 
 ### 🔧 开发指南
 1. 阅读 [DESIGN.md](DESIGN.md) 了解系统架构
@@ -119,11 +111,11 @@ Moning 是一个智能化的个人习惯养成系统，通过 AI 驱动的多模
 ### ✨ 智能内容生成
 - **AI 驱动的图片生成** - 基于诗词主题的个性化视觉内容
 - **语义分析与匹配** - 中文诗词到英文关键词的智能映射
-- **多源内容融合** - AI生成、API匹配、静态备选的三层策略
+- **多源内容融合** - AI 生成、API 匹配、静态备选的三层策略
 
 ### 🔄 可靠性保障
 - **多重降级机制** - 确保在外部服务失败时系统仍可用
-- **错误恢复策略** - 指数退避重试和智能错误处理
+- **错误恢复策略** - 指数退避重试和统一错误处理
 - **健壮的配置管理** - 环境变量 + 默认值 + 运行时参数
 
 ### 📱 多平台集成
@@ -134,23 +126,15 @@ Moning 是一个智能化的个人习惯养成系统，通过 AI 驱动的多模
 ## 项目统计
 
 ### 代码规模
-- **总代码行数**: ~1000+ 行
-- **核心模块**: 2个主要 Python 文件
-- **配置文件**: 4个设置和说明文档
-- **文档覆盖**: 5个核心文档，涵盖设计、监控、规划、总结
+- **核心模块**: moning_main.py + 5 个服务模块
+- **文档覆盖**: 设计、监控、规划、总结等核心文档
 
 ### 技术栈
 - **后端**: Python 3.12+
-- **AI服务**: Gemini Imagen, OpenAI, Gemini
+- **AI 服务**: le 生成英文提示词，mengmaai 生成配图
 - **图片服务**: Unsplash API
 - **通信**: Telegram Bot API, GitHub API
-- **数据处理**: Pendulum, Requests, Rich
-
-### 外部依赖
-- **AI模型**: Gemini Imagen, GPT-4, Gemini-2.5
-- **图片源**: Unsplash, 静态资源
-- **发布平台**: GitHub, Telegram
-- **学习资源**: 沪江小D, 今日诗词API
+- **数据处理**: Pendulum, Requests, Rich, PyGithub, pyTelegramBotAPI
 
 ## 贡献指南
 
@@ -187,13 +171,10 @@ Moning 是一个智能化的个人习惯养成系统，通过 AI 驱动的多模
 
 ---
 
-*本索引文档将随项目发展持续更新，确保信息的准确性和完整性。*
-
----
-
 ## 项目哲学
 
 > 2024 年的主题是改变。人生艰难，尽量乐观，又是一年。
 
-这个项目不仅是技术的实践，更是对个人成长和习惯养成的数字化探索。通过 AI 技术，我们将日常的学习和打卡转化为有意义的创作过程，让每一天都成为值得记录的故事。
+---
 
+*本文档将随项目发展持续更新，确保信息的准确性和完整性。*

@@ -2,7 +2,7 @@
 
 ## 系统概述
 
-Moning 是一个智能化的个人习惯养成系统，通过多模态内容生成和多平台分发，实现早起打卡和单词学习的数字化仪式感。
+Moning 是一个智能化的个人习惯养成系统，通过多模态内容生成和多平台分发，实现早起打卡的数字化仪式感。
 
 ## 核心设计哲学
 
@@ -14,8 +14,7 @@ AI生成内容 → API获取内容 → 静态备选内容 → 基础文本内容
 
 ### 2. 多模态融合 (Multimodal Integration)
 - **视觉**: AI生成图片 + 智能匹配图片
-- **文本**: 古诗词 + 年度进度 + 学习内容
-- **音频**: TTS语音合成
+- **文本**: 古诗词 + 年度进度 + 打卡内容
 - **数据**: GitHub Issues + Telegram消息
 
 ### 3. 认知外化 (Cognitive Externalization)
@@ -25,23 +24,22 @@ AI生成内容 → API获取内容 → 静态备选内容 → 基础文本内容
 
 ### 系统架构图
 ```
-┌─────────────────┐    ┌─────────────────┐
-│   Content Gen   │    │   Learning Sys  │
-│   (get_up.py)   │    │  (cichang.py)   │
-└─────────┬───────┘    └─────────┬───────┘
-          │                      │
-          ▼                      ▼
+┌───────────────────────────┐
+│        moning_main.py     │
+└──────────────┬────────────┘
+               │
+               ▼
 ┌─────────────────────────────────────────┐
-│           AI Services Layer             │
-│  ┌─────────┐ ┌─────────┐ ┌─────────┐   │
-│  │  Grok   │ │ OpenAI  │ │Unsplash │   │
-│  │   AI    │ │   API   │ │   API   │   │
-│  └─────────┘ └─────────┘ └─────────┘   │
+│       ContentGenerationService         │
+│  ┌────────────┐ ┌────────────┐ ┌──────┐ │
+│  │ mengmaai   │ │ Unsplash   │ │Static│ │
+│  │ Image API  │ │   API      │ │ Img  │ │
+│  └────────────┘ └────────────┘ └──────┘ │
 └─────────────────┬───────────────────────┘
                   │
                   ▼
 ┌─────────────────────────────────────────┐
-│         Distribution Layer              │
+│         PublishingService               │
 │  ┌─────────┐ ┌─────────┐ ┌─────────┐   │
 │  │ GitHub  │ │Telegram │ │  Local  │   │
 │  │ Issues  │ │   Bot   │ │ Storage │   │
@@ -65,21 +63,7 @@ AI生成内容 → API获取内容 → 静态备选内容 → 基础文本内容
 - **主题驱动生成**: 基于诗词语义分析选择视觉风格
 - **多源融合**: AI生成 + API匹配 + 静态备选的三层保障
 
-#### 2. 学习系统 (Learning System)
-**职责**: 个性化学习内容生成与分发
-
-**关键组件**:
-- `VocabularyFetcher`: 沪江小D API集成
-- `StoryGenerator`: AI驱动的故事创作
-- `AudioSynthesizer`: 多语言TTS合成
-- `ProgressTracker`: 学习进度跟踪
-
-**设计决策**:
-- **情境化学习**: 将单词融入故事情境
-- **多感官刺激**: 文字 + 语音的双重强化
-- **渐进式难度**: 基于学习历史调整内容复杂度
-
-#### 3. 分发系统 (Distribution System)
+#### 2. 分发系统 (Distribution System)
 **职责**: 多平台内容发布与状态同步
 
 **关键组件**:
@@ -88,17 +72,25 @@ AI生成内容 → API获取内容 → 静态备选内容 → 基础文本内容
 - `LocalArchiver`: 本地存储管理
 - `StatusSynchronizer`: 跨平台状态同步
 
+#### 3. 监控与错误处理 (Observability & Error Handling)
+**职责**: 指标、性能与错误的统一管理
+
+**关键组件**:
+- `metrics.py`: 指标采集、健康报告、性能追踪
+- `error_handler.py`: 统一异常分类、重试与降级策略
+
 ## 数据流设计
 
 ### 早起打卡流程
 ```mermaid
 graph TD
-    A[获取诗词] --> B[主题分析]
-    B --> C[生成增强提示词]
-    C --> D[Grok AI生成]
+    A[获取诗词] --> B{已配置 mengmaai?}
+    B -->|是| C[le 生成英文提示词，失败时使用本地模板]
+    B -->|否| G
+    C --> D[mengmaai 生图]
     D --> E{生成成功?}
-    E -->|是| F[下载AI图片]
-    E -->|否| G[Unsplash匹配]
+    E -->|是| F[下载或解码图片]
+    E -->|否| G[Unsplash 匹配]
     G --> H{匹配成功?}
     H -->|是| I[下载匹配图片]
     H -->|否| J[使用静态图片]
@@ -107,18 +99,6 @@ graph TD
     J --> K
     K --> L[发布到GitHub]
     K --> M[推送到Telegram]
-```
-
-### 单词学习流程
-```mermaid
-graph TD
-    A[登录沪江] --> B[获取今日单词]
-    B --> C{有新单词?}
-    C -->|是| D[生成故事]
-    C -->|否| E[获取昨日单词]
-    D --> F[TTS语音合成]
-    E --> F
-    F --> G[Telegram推送]
 ```
 
 ## 关键设计决策
@@ -135,7 +115,7 @@ graph TD
 # 优先级链设计
 def get_image_with_fallback(prompt):
     sources = [
-        (generate_grok_image, "AI生成"),
+        (generate_mengmaai, "AI生成"),
         (get_unsplash_image, "智能匹配"),
         (get_static_image, "静态备选")
     ]
@@ -223,7 +203,7 @@ generators:
 
   - type: "image"
     sources:
-      - name: "grok"
+      - name: "mengmaai"
         priority: 1
         config: {...}
       - name: "unsplash"

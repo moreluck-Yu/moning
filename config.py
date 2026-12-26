@@ -4,9 +4,21 @@ Moning 项目统一配置管理模块
 """
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional, List
 from pathlib import Path
+
+
+DEFAULT_FENXI_MODEL = "deepseek-v4.1-flash-1214"
+DEFAULT_LE_BASE = "https://elysia.h-e.top/v1"
+
+
+def _normalize_openai_base_url(base_url: Optional[str], default: str) -> str:
+    """Normalize OpenAI-compatible base URLs to include the /v1 suffix."""
+    value = (base_url or default).rstrip("/")
+    if value.endswith("/v1"):
+        return value
+    return f"{value}/v1"
 
 
 @dataclass
@@ -19,18 +31,15 @@ class APIConfig:
 
 
 @dataclass
-class GeminiImagenConfig(APIConfig):
-    """Gemini Imagen API 配置"""
-    model: str = "gemini-imagen"
+class MengmaaiConfig(APIConfig):
+    base_url: str = "https://mengmaai.pro/v1"
+    model: str = "gpt-image-2.6-flare"
 
     @classmethod
-    def from_env(cls) -> 'GeminiImagenConfig':
+    def from_env(cls) -> 'MengmaaiConfig':
         return cls(
-            base_url=os.environ.get("GEMINI_IMAGEN_API_BASE", "https://free.nanohajimi.mom/v1"),
-            api_key=os.environ.get("GEMINI_IMAGEN_API_KEY"),
-            model=os.environ.get("GEMINI_IMAGEN_MODEL", "gemini-imagen"),
-            timeout=int(os.environ.get("GEMINI_IMAGEN_TIMEOUT", "60")),
-            max_retries=int(os.environ.get("GEMINI_IMAGEN_MAX_RETRIES", "3"))
+            base_url=os.environ.get("MENGMAAI_API_BASE", "").strip().rstrip("/") or cls.base_url,
+            api_key=os.environ.get("MENGMAAI_API_KEY", "").strip() or None,
         )
 
 
@@ -53,17 +62,19 @@ class UnsplashConfig(APIConfig):
 
 @dataclass
 class OpenAIConfig(APIConfig):
-    """OpenAI API 配置"""
-    model: str = "gpt-4"
+    """le 提供的 OpenAI 兼容服务，仅用于生成英文绘图提示词。"""
+    model: str = DEFAULT_FENXI_MODEL
+    max_retries: int = 0
 
     @classmethod
     def from_env(cls) -> 'OpenAIConfig':
         return cls(
-            base_url=os.environ.get("OPENAI_API_BASE", "https://api.openai.com/v1"),
-            api_key=os.environ.get("OPENAI_API_KEY"),
-            model=os.environ.get("OPENAI_MODEL", "gpt-4"),
-            timeout=int(os.environ.get("OPENAI_TIMEOUT", "60")),
-            max_retries=int(os.environ.get("OPENAI_MAX_RETRIES", "3"))
+            base_url=_normalize_openai_base_url(
+                os.environ.get("LE_API_BASE", "").strip(), DEFAULT_LE_BASE
+            ),
+            api_key=os.environ.get("LE_API_KEY", "").strip() or None,
+            model=os.environ.get("FENXI_MODEL", "").strip() or DEFAULT_FENXI_MODEL,
+            timeout=60
         )
 
 
@@ -92,8 +103,8 @@ class TelegramConfig:
     @classmethod
     def from_env(cls) -> 'TelegramConfig':
         return cls(
-            token=os.environ.get("TELEGRAM_TOKEN"),
-            chat_id=os.environ.get("TELEGRAM_CHAT_ID")
+            token=os.environ.get("TG_TOKEN"),
+            chat_id=os.environ.get("TG_CHAT_ID")
         )
 
 
@@ -104,6 +115,10 @@ class AppConfig:
     output_dir: Path = Path("OUT_DIR")
     sentence_api: str = "https://v1.jinrishici.com/all"
     default_sentence: str = "赏花归去马如飞\r\n去马如飞酒力微\r\n酒力微醒时已暮\r\n醒时已暮赏花归\r\n"
+    weather_city_code: str = "101180801"
+    weather_api_base: str = "http://t.weather.sojson.com"
+    tian_api_key: Optional[str] = None
+    tian_api_url: str = "https://api.tianapi.com/txapi/mingyan/index"
 
     # 图片生成配置
     image_generation_timeout: int = 60
@@ -128,6 +143,10 @@ class AppConfig:
             timezone=os.environ.get("TIMEZONE", "Asia/Shanghai"),
             output_dir=Path(os.environ.get("OUTPUT_DIR", "OUT_DIR")),
             sentence_api=os.environ.get("SENTENCE_API", "https://v1.jinrishici.com/all"),
+            weather_city_code="101180801",
+            weather_api_base="http://t.weather.sojson.com",
+            tian_api_key=os.environ.get("TIAN_API_KEY"),
+            tian_api_url="https://api.tianapi.com/txapi/mingyan/index",
             image_generation_timeout=int(os.environ.get("IMAGE_GENERATION_TIMEOUT", "60")),
             max_retry_attempts=int(os.environ.get("MAX_RETRY_ATTEMPTS", "3")),
             retry_delay_base=int(os.environ.get("RETRY_DELAY_BASE", "2"))
@@ -138,18 +157,18 @@ class AppConfig:
 class MoningConfig:
     """Moning 项目完整配置"""
     app: AppConfig
-    gemini_imagen: GeminiImagenConfig
     unsplash: UnsplashConfig
     openai: OpenAIConfig
     github: GitHubConfig
     telegram: TelegramConfig
+    mengmaai: MengmaaiConfig = field(default_factory=MengmaaiConfig)
 
     @classmethod
     def from_env(cls) -> 'MoningConfig':
         """从环境变量创建完整配置"""
         return cls(
             app=AppConfig.from_env(),
-            gemini_imagen=GeminiImagenConfig.from_env(),
+            mengmaai=MengmaaiConfig.from_env(),
             unsplash=UnsplashConfig.from_env(),
             openai=OpenAIConfig.from_env(),
             github=GitHubConfig.from_env(),
@@ -160,13 +179,7 @@ class MoningConfig:
         """验证配置完整性，返回错误列表"""
         errors = []
 
-        # 检查必需的 API 密钥
-        if not self.gemini_imagen.api_key:
-            errors.append("GEMINI_IMAGEN_API_KEY is required")
-
-        if not self.unsplash.api_key:
-            errors.append("UNSPLASH_ACCESS_KEY is required")
-
+        # 图片服务均可选；缺少所有图片密钥时仍可使用静态图。
         if not self.github.token:
             errors.append("GITHUB_TOKEN is required")
 
@@ -175,7 +188,7 @@ class MoningConfig:
 
         # Telegram 配置是可选的，但如果提供了 token 就需要 chat_id
         if self.telegram.token and not self.telegram.chat_id:
-            errors.append("TELEGRAM_CHAT_ID is required when TELEGRAM_TOKEN is provided")
+            errors.append("TG_CHAT_ID is required when TG_TOKEN is provided")
 
         # 检查输出目录
         if not self.app.output_dir.exists():

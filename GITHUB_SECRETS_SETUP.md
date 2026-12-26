@@ -1,131 +1,69 @@
 # GitHub Secrets 配置指南
 
-## 📋 **配置步骤**
+## 📋 配置步骤
 
-### 1. **进入 GitHub 仓库设置**
+### 1. 进入 GitHub 仓库设置
+1. 打开仓库页面
+2. 点击 **Settings**
+3. 左侧选择 **Secrets and variables** → **Actions**
+4. 点击 **New repository secret**
 
-1. 打开您的 GitHub 仓库页面
-2. 点击 **Settings** 标签页
-3. 在左侧菜单中找到 **Secrets and variables** → **Actions**
-4. 点击 **New repository secret** 按钮
+### 2. 配置配图服务
 
-### 2. **添加必需的 Secrets**
+**mengmaai 是唯一的 AI 生图服务。** 未配置或生成失败后直接尝试 Unsplash；图库不可用时依次回退至静态图、纯文字。图片密钥均不影响配置检查。
 
-#### **OPENROUTER_API_KEY** (必需)
-- **Name**: `OPENROUTER_API_KEY`
-- **Value**: 您的 OpenRouter API Key
-- **获取方式**: 
-  1. 访问 [OpenRouter](https://openrouter.ai/)
-  2. 注册/登录账户
-  3. 在 Dashboard 中创建 API Key
-  4. 复制生成的 API Key
+- **MENGMAAI_API_KEY**：启用首选服务。在仓库 Actions 的 Secrets 中以此名称保存 mengmaai 专用密钥原文，不加引号或 Bearer 前缀。不要放入 Variables、代码、日志或聊天。只在 `GET UP` 步骤注入。
+- 默认 POST 到 https://mengmaai.pro/v1/images/generations，模型 gpt-image-2.6-flare，resolution=2k，size=2048 × 1536，n=1。仅需覆盖时设置仓库 **Variable** `MENGMAAI_API_BASE`，默认 https://mengmaai.pro/v1，只使用可信 HTTPS 地址，不含 /images/generations。
+- **UNSPLASH_ACCESS_KEY**：可选 Unsplash Access Key。
 
-#### **UNSPLASH_ACCESS_KEY** (可选，用于备选图片)
-- **Name**: `UNSPLASH_ACCESS_KEY`
-- **Value**: 您的 Unsplash Access Key
-- **获取方式**:
-  1. 访问 [Unsplash Developers](https://unsplash.com/developers)
-  2. 注册/登录账户
-  3. 创建新应用
-  4. 获取 Access Key
+工作流使用 GitHub 自动提供的 `GITHUB_TOKEN` 和 `github.repository`，无需手动创建这两个 Secret。需具备 Issues 和仓库内容写权限。
 
-### 3. **现有的 Secrets (保持不变)**
+### 3. 可选 Secrets
 
-这些 Secrets 应该已经存在，请保持原样：
-- `OPENAI_API_KEY` - 用于诗词分析
-- `OPENAI_API_BASE` - OpenAI API 基础 URL
-- `G_T` - GitHub Token
-- `TG_TOKEN` - Telegram Bot Token
-- `TG_CHAT_ID` - Telegram Chat ID
+#### **LE_API_KEY**（启用自适应绘图提示词）
+- **供应商**：le，使用其提供的 `deepseek-v4.1-flash-1214` 模型，不使用 DeepSeek 官方密钥。
+- **Name**: `LE_API_KEY`
+- **Secret**: 仅粘贴适用于 `https://elysia.h-e.top/v1` 的专用密钥，不加引号或 `Bearer` 前缀，点击 **Add secret**。不要将密钥写进代码、工作流或聊天。
+- 只在 `GET UP` 步骤注入。该服务接收诗句，返回英文提示词；每次配图最多请求一次 LE，完整合规英文正文原样传给 mengmaai，生图重试复用该正文。不复用旧 `OPENAI_API_KEY`。
+- 未配置、请求失败或输出不符合格式时，用本地模板继续生图。配置检查通过不代表模型已连通。
 
-### 4. **移除不再需要的 Secrets**
+#### **TG_TOKEN** / **TG_CHAT_ID** (可选)
+- **Name**: `TG_TOKEN`
+- **Value**: Telegram Bot Token
+- **Name**: `TG_CHAT_ID`
+- **Value**: Telegram Chat ID
 
-可以删除以下 Secret（如果存在）：
-- `KLING_COOKIE` - 不再需要
+### 4. 可选环境变量（可放在 workflow 中）
+这些不一定需要存为 Secret，代码内已有默认值，仅在需要覆盖时设置：
+- `FENXI_MODEL`（默认 `deepseek-v4.1-flash-1214`）
+- `LE_API_BASE`（默认 `https://elysia.h-e.top/v1`，只可覆盖为可信服务地址）
+- `IMAGE_GENERATION_TIMEOUT`（mengmaai 单次请求超时，默认 60 秒）
+- `UNSPLASH_TIMEOUT`
+- `OUTPUT_DIR`
 
-## 🔧 **GitHub Actions 配置更新**
+GitHub Actions 仅归档本次运行（北京时间）日期子目录中的图片与 Markdown，历史归档保持不动；排除 `OUT_DIR/metrics.jsonl`，并推送到本次运行的分支（`github.ref_name`）。当前工作区中其他未跟踪的历史图片不随首次部署自动批量上传。
 
-您的 `.github/workflows/get_up.yml` 文件已经更新为：
+## 🚀 测试配置
 
-```yaml
-env:
-  OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-  OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-  UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
-  OPENAI_API_BASE: ${{ secrets.OPENAI_API_BASE }}
+密钥仅在 GitHub Secrets 中配置。`--dry-run` 不发布，但仍可能调用付费接口并保存文件。进入 AI 生图流程后，日志 `Image prompt source: le` 表示已采用模型输出；`fallback` 表示使用本地模板。
+```bash
+python moning_main.py --config-check
+python moning_main.py --dry-run
 ```
 
-## 📊 **完整的 Secrets 列表**
+## 🔍 常见问题
 
-### 必需 Secrets:
-```
-OPENROUTER_API_KEY = sk-or-v1-xxx
-OPENAI_API_KEY = sk-xxx
-G_T = ghp_xxx
-```
+### 1. 配置错误
+- 运行 `python moning_main.py --config-check` 查看缺失项
 
-### 可选 Secrets:
-```
-UNSPLASH_ACCESS_KEY = xxx
-OPENAI_API_BASE = https://api.openai.com/v1
-TG_TOKEN = xxx
-TG_CHAT_ID = xxx
-```
+### 2. 发布失败
+- 检查 `GITHUB_TOKEN` 是否有 Issues 写权限
+- 确认 `GITHUB_REPO` 格式为 `owner/repo`
 
-## 🚀 **测试配置**
+### 3. 图片生成失败
+- 确认已为所选供应商添加对应 Secret，首选服务为 `MENGMAAI_API_KEY`。
+- 若覆盖了 `MENGMAAI_API_BASE`，确认地址正确。不要输出密钥或完整响应排查。
 
-### 1. **手动触发测试**
-1. 进入 GitHub 仓库的 **Actions** 标签页
-2. 选择 **GET UP** workflow
-3. 点击 **Run workflow** 按钮
-4. 查看运行日志确认配置正确
+---
 
-### 2. **检查日志**
-在 Actions 日志中查找以下信息：
-- ✅ `OPENROUTER_API_KEY configured` - API Key 配置成功
-- ✅ `Generating image with Gemini` - 开始生成图片
-- ✅ `Successfully generated image` - 图片生成成功
-- ✅ `Using AI generated image` - 使用 AI 生成图片
-
-### 3. **常见错误**
-- ❌ `OPENROUTER_API_KEY not configured` - 检查 Secret 是否添加
-- ❌ `Failed to generate image with Gemini` - 检查 API Key 是否有效
-- ❌ `Using fallback image` - 图片生成失败，使用备选图片
-
-## 📅 **定时运行**
-
-您的 workflow 配置为每天凌晨 1 点运行：
-```yaml
-schedule:
-  - cron: "0 01 * * *"
-```
-
-## 🔍 **故障排除**
-
-### 1. **API Key 无效**
-- 检查 OpenRouter API Key 是否正确
-- 确认账户有足够的免费额度
-
-### 2. **网络问题**
-- GitHub Actions 运行在云端，通常网络连接正常
-- 如果持续失败，可能是 OpenRouter 服务问题
-
-### 3. **权限问题**
-- 确认 GitHub Token 有足够的权限
-- 检查仓库的 Actions 权限设置
-
-## 📝 **更新记录**
-
-- ✅ 移除了 `KLING_COOKIE` 依赖
-- ✅ 添加了 `OPENROUTER_API_KEY` 配置
-- ✅ 添加了 `UNSPLASH_ACCESS_KEY` 配置
-- ✅ 更新了 git add 命令（移除了 questions.txt）
-
-## 🎯 **下一步**
-
-1. 按照上述步骤配置 GitHub Secrets
-2. 手动触发一次 workflow 测试
-3. 检查生成的图片和日志
-4. 确认每天自动运行正常
-
-配置完成后，您的早起记录系统将使用更稳定、更高质量的 Gemini 图片生成服务！
+配置完成后即可运行日常打卡流程。
