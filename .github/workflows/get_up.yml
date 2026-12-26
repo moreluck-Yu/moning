@@ -61,5 +61,3 @@ jobs:
             git commit -m "generated today pic" || echo "No changes to commit"
             git pull --rebase origin "$BRANCH_NAME"
             git push origin "HEAD:$BRANCH_NAME"
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
