@@ -209,33 +209,79 @@ class MengmaaiImageGenerator(ContentGenerator):
         """只接受完整的英文正文，失败时由调用方使用本地模板。"""
         api = self.config.openai
         if not api.api_key:
+            logger.info("Prompt fallback=missing_key")
             return None
+        status = None
         try:
             client = OpenAI(api_key=api.api_key, base_url=api.base_url,
                             timeout=api.timeout, max_retries=0)
-            response = client.chat.completions.create(
+            raw = client.chat.completions.with_raw_response.create(
                 model=self.config.openai.model,
                 messages=[
                     {"role": "system", "content": POETRY_PROMPT_SYSTEM},
                     {"role": "user", "content": POETRY_PROMPT_USER.format(sentence=sentence)}
                 ],
-                max_tokens=500
             )
-            choice = response.choices[0]
-            if choice.finish_reason != "stop" or getattr(choice.message, "refusal", None):
+            status = raw.status_code
+            if status != 200:
+                logger.warning("Prompt API status=%d fallback=http_error", status)
                 return None
-            content = choice.message.content
-            if not isinstance(content, str):
-                return None
-            prompt = content.strip()
-            if not 120 <= len(prompt.split()) <= 180:
-                return None
-            if re.search(r"[<>\r\n{}\[\]\u3400-\u9fff]|\b(?:analysis|reasoning|thinking|prompt)\s*:", prompt, re.I):
-                return None
-            return content if re.search(r"[A-Za-z]", prompt) else None
-        except Exception:
-            logger.warning("Prompt generation failed, using local template")
+            response = raw.parse()
+        except Exception as exc:
+            http = getattr(exc, "status_code", None) or getattr(getattr(exc, "response", None), "status_code", None)
+            category = "parse_error" if status is not None else ("http_error" if http else "request_error")
+            logger.warning("Prompt API status=%s fallback=%s exception_type=%s",
+                           status or http or "unknown", category, type(exc).__name__)
             return None
+
+        # 不把服务端的自由文本（包括错误详情和未知结束原因）写入日志。
+        error = response.get("error") if isinstance(response, dict) else getattr(response, "error", None)
+        if error:
+            logger.warning("Prompt API status=%d fallback=provider_error", status)
+            return None
+        choices = getattr(response, "choices", None)
+        if not isinstance(choices, (list, tuple)) or not choices:
+            logger.warning("Prompt API status=%d fallback=no_choices", status)
+            return None
+        choice = choices[0]
+        message = getattr(choice, "message", None)
+        content = getattr(message, "content", None)
+        reason = getattr(choice, "finish_reason", None)
+        if reason not in ("stop", "length", "content_filter", "tool_calls", "function_call"):
+            reason = "unknown"
+        prompt = self._clean_prompt(content) if isinstance(content, str) else ""
+        if getattr(message, "refusal", None):
+            fallback = "refusal"
+        elif reason != "stop":
+            fallback = "truncated" if reason == "length" else "non_normal_finish"
+        elif content is not None and not isinstance(content, str):
+            fallback = "non_text"
+        elif not prompt:
+            fallback = "empty_content"
+        elif not re.search(r"[A-Za-z]", prompt):
+            fallback = "non_english"
+        elif re.search(r"[<>{}\[\]\u3400-\u9fff]|\b(?:analysis|reasoning|thinking|prompt)\s*:", prompt, re.I):
+            fallback = "invalid_or_reasoning_content"
+        elif re.match(r"(?:error\b|sorry\b|i (?:cannot|can't|am unable to)\b|https?://)", prompt, re.I):
+            fallback = "error_or_refusal"
+        else:
+            fallback = None
+        logger.log(logging.WARNING if fallback else logging.INFO,
+                   "Prompt API status=%d finish_reason=%s chars=%d words=%d fallback=%s",
+                   status, reason, len(prompt), len(prompt.split()), fallback or "none")
+        return None if fallback else prompt
+
+    @staticmethod
+    def _clean_prompt(content: str) -> str:
+        """清理常见展示格式；120–180 词只是创作指导。"""
+        text = content.strip()
+        text = re.sub(r"^```[^\r\n]*\r?\n|\s*```$", "", text).strip()
+        text = re.sub(
+            r"^(?:#{1,6}\s*)?(?:\*\*)?(?:(?:image|drawing|art|english)\s+)?prompt"
+            r"(?:\*\*)?[ \t]*(?:[:：](?:\*\*)?|\r?\n|$)\s*", "", text, flags=re.I,
+        )
+        text = re.sub(r"^```[^\r\n]*\r?\n|\s*```$", "", text)
+        return re.sub(r"\s+", " ", text.replace("**", "")).strip(" *_`#")
 
     def _fallback_theme(self, sentence: str) -> Tuple[str, Dict[str, List[str]]]:
         """主题分析失败时的兜底策略"""
@@ -342,6 +388,7 @@ Avoid: text, characters, people, modern elements."""
         }
         attempts = self.config.app.max_retry_attempts
         for attempt in range(attempts):
+            status = None
             try:
                 response = requests.post(
                     f"{api.base_url}/images/generations",
@@ -349,15 +396,29 @@ Avoid: text, characters, people, modern elements."""
                     json=payload, timeout=self.config.app.image_generation_timeout,
                     allow_redirects=False,
                 )
-                response.raise_for_status()
-                url, path = self._resolve(response.json())
-                if url or path:
-                    return GeneratedContent(
-                        image_url=url, image_path=path, source="ai_generated",
-                        metadata={**prepared, "generator": "mengmaai", "attempt": attempt + 1},
-                    )
-            except Exception:
-                logger.warning("Mengmaai generation failed (attempt %d)", attempt + 1)
+                status = response.status_code
+                if status < 200 or status >= 300:
+                    logger.warning("Mengmaai attempt=%d status=%d category=http_error", attempt + 1, status)
+                else:
+                    try:
+                        result = response.json()
+                    except Exception as exc:
+                        logger.warning("Mengmaai attempt=%d status=%d category=parse_error exception_type=%s", attempt + 1, status, type(exc).__name__)
+                    else:
+                        url, path = self._resolve(result)
+                        if url or path:
+                            logger.info("Mengmaai attempt=%d status=%d category=success", attempt + 1, status)
+                            return GeneratedContent(
+                                image_url=url, image_path=path, source="ai_generated",
+                                metadata={**prepared, "generator": "mengmaai", "attempt": attempt + 1},
+                            )
+                        category = "provider_error" if isinstance(result, dict) and result.get("error") else "no_image"
+                        logger.warning("Mengmaai attempt=%d status=%d category=%s", attempt + 1, status, category)
+            except Exception as exc:
+                http = getattr(getattr(exc, "response", None), "status_code", None)
+                category = "response_error" if status is not None else ("http_error" if http else "request_error")
+                logger.warning("Mengmaai attempt=%d status=%s category=%s exception_type=%s",
+                               attempt + 1, status or http or "unknown", category, type(exc).__name__)
             if attempt + 1 < attempts:
                 time.sleep(self.config.app.retry_delay_base ** attempt)
         return None
