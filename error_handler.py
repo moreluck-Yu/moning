@@ -296,17 +296,29 @@ class ErrorHandler:
 
     def _log_error(self, error: MoningException):
         """记录错误日志"""
-        log_data = error.to_dict()
-        log_data.pop("message", None)
-
-        if error.severity == ErrorSeverity.CRITICAL:
-            logger.critical(f"Critical error in {error.context.component}: {error.message}", extra=log_data)
-        elif error.severity == ErrorSeverity.HIGH:
-            logger.error(f"High severity error in {error.context.component}: {error.message}", extra=log_data)
-        elif error.severity == ErrorSeverity.MEDIUM:
-            logger.warning(f"Medium severity error in {error.context.component}: {error.message}", extra=log_data)
-        else:
-            logger.info(f"Low severity error in {error.context.component}: {error.message}", extra=log_data)
+        # 仅允许明确的结构化字段，避免覆盖 LogRecord 的保留属性。
+        original = error.original_error
+        original_type = type(original).__name__ if original is not None else None
+        log_data = {
+            "context": {
+                "operation": error.context.operation,
+                "component": error.context.component,
+            },
+            "error_category": error.category.value,
+            "severity": error.severity.value,
+            "recoverable": error.recoverable,
+            "timestamp": error.timestamp,
+            "original_error": original_type,
+        }
+        # 转换后的 message 可能包含原始异常中的凭据或请求地址。
+        message = original_type or error.message
+        level, label = {
+            ErrorSeverity.CRITICAL: (logging.CRITICAL, "Critical"),
+            ErrorSeverity.HIGH: (logging.ERROR, "High severity"),
+            ErrorSeverity.MEDIUM: (logging.WARNING, "Medium severity"),
+            ErrorSeverity.LOW: (logging.INFO, "Low severity"),
+        }[error.severity]
+        logger.log(level, "%s error in %s: %s", label, error.context.component, message, extra=log_data)
 
     def get_error_metrics(self) -> Dict[str, int]:
         """获取错误指标"""

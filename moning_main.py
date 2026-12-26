@@ -90,7 +90,7 @@ class MoningApp:
             if dry_run:
                 logger.info("DRY RUN MODE - Content would be published:")
                 logger.info(f"Text: {publish_content.text}")
-                logger.info(f"Image: {publish_content.image_path or publish_content.image_url}")
+                logger.info("Image: %s", publish_content.image_path or ("remote" if publish_content.image_url else "none"))
 
                 # 记录业务指标
                 if self.metrics:
@@ -289,10 +289,12 @@ def create_argument_parser() -> argparse.ArgumentParser:
   python moning_main.py --status                     # 查看系统状态
 
 环境变量配置:
-  GEMINI_IMAGEN_API_KEY - Gemini Imagen API 密钥
-  GEMINI_IMAGEN_API_BASE - Gemini Imagen API 地址（可选覆盖）
-  FENXI_MODEL           - 诗词主题分析模型（可选覆盖）
-  UNSPLASH_ACCESS_KEY   - Unsplash API 密钥
+  MENGMAAI_API_KEY      - 首选生图服务 mengmaai（gpt-image-2.6-flare）
+  MENGMAAI_API_BASE     - 默认 https://mengmaai.pro/v1
+  LE_API_KEY            - le 提示词服务的独立密钥（未设置时使用本地模板）
+  LE_API_BASE           - le 提示词服务地址（可选覆盖）
+  FENXI_MODEL           - 绘图提示词模型（可选覆盖）
+  UNSPLASH_ACCESS_KEY   - 可选图库回退；最后使用静态图
   GITHUB_TOKEN          - GitHub 访问令牌
   GITHUB_REPO           - GitHub 仓库名 (格式: owner/repo)
   TG_TOKEN              - Telegram Bot 令牌 (可选)

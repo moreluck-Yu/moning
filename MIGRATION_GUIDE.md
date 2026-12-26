@@ -2,11 +2,11 @@
 
 ## 概述
 
-本指南帮助你从原有的单体架构（历史的 `get_up.py`）迁移到新的模块化架构。新架构解决了 POSTMORTEM.md 中识别的关键问题，提供了更好的可维护性、扩展性和可观测性。注意：当前仓库默认不再包含旧版脚本，仅在你本地仍保留旧脚本时需要参考迁移步骤。
+本指南帮助你从原有的单体架构 (`get_up.py`) 迁移到新的模块化架构。新架构解决了 POSTMORTEM.md 中识别的关键问题，提供了更好的可维护性、扩展性和可观测性。
 
 ## 架构对比
 
-### 旧架构 (单体结构，旧脚本)
+### 旧架构 (单体结构)
 ```
 get_up.py (809行)
 ├── 配置管理 (分散在文件各处)
@@ -32,7 +32,7 @@ moning_main.py (主程序)
 ### 第一步：备份现有系统
 
 ```bash
-# 如果本地仍保留旧版脚本，请先备份
+# 备份原有文件
 cp get_up.py get_up.py.backup
 cp cichang.py cichang.py.backup
 
@@ -73,7 +73,7 @@ python moning_main.py --dry-run --weather "测试天气信息"
 
 ### 第五步：逐步替换
 
-1. **保留原系统作为备选**：在确认新系统稳定之前，如仍保留旧脚本，则保留 `get_up.py`
+1. **保留原系统作为备选**：在确认新系统稳定之前，保留 `get_up.py`
 2. **并行运行一段时间**：可以同时运行新旧系统进行对比
 3. **监控指标**：使用新系统的监控功能观察运行状况
 
@@ -94,7 +94,7 @@ python moning_main.py --dry-run --weather "测试天气信息"
 
 ```python
 # 旧方式
-GEMINI_IMAGEN_API_KEY = os.environ.get("GEMINI_IMAGEN_API_KEY")
+GROK_API_KEY = os.environ.get("GROK_API_KEY")
 UNSPLASH_ACCESS_KEY = os.environ.get("UNSPLASH_ACCESS_KEY")
 
 # 新方式
@@ -106,7 +106,7 @@ errors = config.validate()  # 配置验证
 
 ```python
 # 新系统自动按优先级尝试：
-# 1. Gemini Imagen 生成
+# 1. Grok AI 生成
 # 2. Unsplash API 匹配
 # 3. 静态备选图片
 content = content_service.generate_content(request)
@@ -136,14 +136,14 @@ health_report = metrics.generate_health_report()
 
 ## 命令行接口变化
 
-### 旧命令行（仅旧脚本适用）
+### 旧命令行
 ```bash
 python get_up.py \
   --github-token $GITHUB_TOKEN \
   --repo-name $GITHUB_REPO \
   --weather-message "晴天" \
-  --tele-token $TG_TOKEN \
-  --tele-chat-id $TG_CHAT_ID \
+  --tele-token $TELEGRAM_TOKEN \
+  --tele-chat-id $TELEGRAM_CHAT_ID \
   --dry-run
 ```
 
@@ -163,21 +163,18 @@ python moning_main.py --verbose         # 详细日志
 所有原有的环境变量继续有效，新系统还增加了一些可选配置：
 
 ```bash
-# 主要变量
-export GEMINI_IMAGEN_API_KEY="your-key"
+# 原有变量（继续有效）
+export GROK_API_KEY="your-key"
 export UNSPLASH_ACCESS_KEY="your-key"
 export GITHUB_TOKEN="your-token"
 export GITHUB_REPO="owner/repo"
-export TG_TOKEN="your-token"      # 可选
-export TG_CHAT_ID="your-chat-id"  # 可选
+export TELEGRAM_TOKEN="your-token"      # 可选
+export TELEGRAM_CHAT_ID="your-chat-id"  # 可选
 
-# 可选变量（代码内有默认值，仅在需要覆盖时设置）
-export GEMINI_IMAGEN_API_BASE="https://ai.huan666.de/v1"
-export GEMINI_IMAGEN_MODEL="nano-banana"
-export FENXI_MODEL="grok-4.1-thinking"
-export GEMINI_IMAGEN_TIMEOUT="60"
-export MAX_RETRY_ATTEMPTS="3"
-export OUTPUT_DIR="OUT_DIR"
+# 新增可选变量
+export GROK_TIMEOUT="60"                # API 超时时间
+export MAX_RETRY_ATTEMPTS="3"           # 重试次数
+export OUTPUT_DIR="OUT_DIR"             # 输出目录
 ```
 
 ## 故障排除
@@ -210,10 +207,10 @@ export OUTPUT_DIR="OUT_DIR"
 
 ### 性能对比
 
-运行以下命令对比新旧系统性能（仅在保留旧脚本时适用）：
+运行以下命令对比新旧系统性能：
 
 ```bash
-# 旧系统（可选）
+# 旧系统
 time python get_up.py --dry-run
 
 # 新系统
@@ -225,7 +222,7 @@ python moning_main.py --status
 
 ## 回滚计划
 
-如果需要回滚到旧系统（仅在保留旧脚本时适用）：
+如果需要回滚到旧系统：
 
 1. **立即回滚**
    ```bash

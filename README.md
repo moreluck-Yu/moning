@@ -68,8 +68,8 @@ Moning 是一个智能化的个人习惯养成系统，通过 AI 驱动的多模
 ┌─────────────────────────────────────────┐
 │       ContentGenerationService         │
 │  ┌────────────┐ ┌────────────┐ ┌──────┐ │
-│  │ Gemini     │ │ Unsplash   │ │Static│ │
-│  │ Imagen API │ │   API      │ │ Img  │ │
+│  │ mengmaai   │ │ Unsplash   │ │Static│ │
+│  │ Image API  │ │   API      │ │ Img  │ │
 │  └────────────┘ └────────────┘ └──────┘ │
 └─────────────────┬───────────────────────┘
                   │
@@ -92,7 +92,7 @@ Moning 是一个智能化的个人习惯养成系统，通过 AI 驱动的多模
 
 ### 🚀 快速开始
 1. 安装依赖：`pip install -r requirements.txt`
-2. 配置环境变量：`GEMINI_IMAGEN_API_KEY`、`UNSPLASH_ACCESS_KEY`、`GITHUB_TOKEN`、`GITHUB_REPO`
+2. 配置 `GITHUB_TOKEN`、`GITHUB_REPO`；配图使用 `LE_API_KEY`（英文提示词）、`MENGMAAI_API_KEY`（生图）和 `UNSPLASH_ACCESS_KEY`（备用图库），详见 [配置指南](GITHUB_SECRETS_SETUP.md)。
 3. 配置检查：`python moning_main.py --config-check`
 4. 测试运行：`python moning_main.py --dry-run`
 
@@ -131,7 +131,7 @@ Moning 是一个智能化的个人习惯养成系统，通过 AI 驱动的多模
 
 ### 技术栈
 - **后端**: Python 3.12+
-- **AI 服务**: OpenAI 兼容接口（用于 Gemini Imagen）
+- **AI 服务**: le 生成英文提示词，mengmaai 生成配图
 - **图片服务**: Unsplash API
 - **通信**: Telegram Bot API, GitHub API
 - **数据处理**: Pendulum, Requests, Rich, PyGithub, pyTelegramBotAPI

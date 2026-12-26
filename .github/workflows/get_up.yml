@@ -11,10 +11,6 @@ on:
         required: false
 
 env:
-  OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-  GEMINI_IMAGEN_API_KEY: ${{ secrets.GEMINI_IMAGEN_API_KEY }}
-  GEMINI_IMAGEN_API_BASE: ${{ secrets.GEMINI_IMAGEN_API_BASE }}
-  GEMINI_IMAGEN_MODEL: ${{ secrets.GEMINI_IMAGEN_MODEL }}
   UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   GITHUB_REPO: ${{ github.repository }}
@@ -25,6 +21,9 @@ env:
 jobs:
   sync:
     name: Build
+    permissions:
+      contents: write
+      issues: write
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -40,16 +39,25 @@ jobs:
           pip install -r requirements.txt
 
       - name: GET UP
+        env:
+          MENGMAAI_API_KEY: ${{ secrets.MENGMAAI_API_KEY }}
+          MENGMAAI_API_BASE: ${{ vars.MENGMAAI_API_BASE }}
+          LE_API_KEY: ${{ secrets.LE_API_KEY }}
+          WEATHER_MESSAGE: ${{ github.event.inputs.message }}
         run: |
-          python moning_main.py --weather ": ${{ github.event.inputs.message }}"
+          python moning_main.py --weather ": $WEATHER_MESSAGE"
 
       - name: Push New Pic
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
         run: |
             git config --local user.email "action@github.com"
             git config --local user.name "GitHub Action"
-            git add OUT_DIR/* || echo "No new images to add"
+            TODAY="$(TZ=Asia/Shanghai date +%F)"
+            # Archive only today's artwork and check-in; keep historical data untouched.
+            git add --ignore-removal -- "OUT_DIR/$TODAY/" || echo "No new artwork to add"
+            # Keep runtime metrics locally, but stop versioning this growing log.
+            git rm --cached --ignore-unmatch -- OUT_DIR/metrics.jsonl || true
             git commit -m "generated today pic" || echo "No changes to commit"
-            git pull --rebase origin main
-            git push origin main
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            git pull --rebase origin "$BRANCH_NAME"
+            git push origin "HEAD:$BRANCH_NAME"

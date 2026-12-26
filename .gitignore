@@ -60,9 +60,16 @@ cover/
 local_settings.py
 db.sqlite3
 db.sqlite3-journal
-# Moning outputs
+# Moning runtime log and metrics; preserve dated check-in images and records
 moning.log
-OUT_DIR/
+OUT_DIR/*
+!OUT_DIR/*/
+!OUT_DIR/.gitkeep
+!OUT_DIR/*.jpg
+!OUT_DIR/*.jpeg
+!OUT_DIR/*.png
+!OUT_DIR/*.webp
+OUT_DIR/metrics.jsonl
 # Flask stuff:
 instance/
 .webassets-cache

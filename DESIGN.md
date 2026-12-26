@@ -32,8 +32,8 @@ AI生成内容 → API获取内容 → 静态备选内容 → 基础文本内容
 ┌─────────────────────────────────────────┐
 │       ContentGenerationService         │
 │  ┌────────────┐ ┌────────────┐ ┌──────┐ │
-│  │ Gemini     │ │ Unsplash   │ │Static│ │
-│  │ Imagen API │ │   API      │ │ Img  │ │
+│  │ mengmaai   │ │ Unsplash   │ │Static│ │
+│  │ Image API  │ │   API      │ │ Img  │ │
 │  └────────────┘ └────────────┘ └──────┘ │
 └─────────────────┬───────────────────────┘
                   │
@@ -84,11 +84,12 @@ AI生成内容 → API获取内容 → 静态备选内容 → 基础文本内容
 ### 早起打卡流程
 ```mermaid
 graph TD
-    A[获取诗词] --> B[主题分析]
-    B --> C[生成增强提示词]
-    C --> D[Gemini Imagen 生成]
+    A[获取诗词] --> B{已配置 mengmaai?}
+    B -->|是| C[le 生成英文提示词，失败时使用本地模板]
+    B -->|否| G
+    C --> D[mengmaai 生图]
     D --> E{生成成功?}
-    E -->|是| F[下载AI图片]
+    E -->|是| F[下载或解码图片]
     E -->|否| G[Unsplash 匹配]
     G --> H{匹配成功?}
     H -->|是| I[下载匹配图片]
@@ -114,7 +115,7 @@ graph TD
 # 优先级链设计
 def get_image_with_fallback(prompt):
     sources = [
-        (generate_gemini_imagen, "AI生成"),
+        (generate_mengmaai, "AI生成"),
         (get_unsplash_image, "智能匹配"),
         (get_static_image, "静态备选")
     ]
@@ -202,7 +203,7 @@ generators:
 
   - type: "image"
     sources:
-      - name: "gemini_imagen"
+      - name: "mengmaai"
         priority: 1
         config: {...}
       - name: "unsplash"

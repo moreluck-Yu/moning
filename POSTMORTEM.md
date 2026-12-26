@@ -7,11 +7,11 @@
 ## 项目背景回顾
 
 ### 项目愿景
-构建一个智能化的个人习惯养成系统，通过多模态内容生成实现早起打卡的数字化仪式感。（历史文档中包含单词学习设想，当前代码库已聚焦早起打卡链路）
+构建一个智能化的个人习惯养成系统，通过多模态内容生成实现早起打卡和单词学习的数字化仪式感。
 
 ### 核心功能实现
 1. **早起打卡系统** - 诗词获取 + AI图片生成 + 多平台发布
-2. **单词学习系统（历史设想/旧脚本）** - 词汇获取 + 故事生成 + 语音合成
+2. **单词学习系统** - 词汇获取 + 故事生成 + 语音合成
 3. **多平台集成** - GitHub Issues + Telegram Bot
 4. **智能降级** - 多层备选策略确保服务可用性
 
@@ -65,7 +65,7 @@ def get_env_or_default(name: str, default: str) -> str:
     return value if value else default
 
 # 支持多种部署环境
-GEMINI_IMAGEN_API_BASE = get_env_or_default("GEMINI_IMAGEN_API_BASE", "https://ai.huan666.de/v1")
+GROK_API_BASE = get_env_or_default("GROK_API_BASE", "https://grok.jiuuij.de5.net")
 ```
 
 **价值体现**:
@@ -79,8 +79,8 @@ GEMINI_IMAGEN_API_BASE = get_env_or_default("GEMINI_IMAGEN_API_BASE", "https://a
 
 **问题描述**:
 当前系统采用单体脚本架构，所有功能耦合在两个主要文件中：
-- `get_up.py` (809行) - 早起打卡功能（历史脚本）
-- `cichang.py` (199行) - 单词学习功能（历史脚本）
+- `get_up.py` (809行) - 早起打卡功能
+- `cichang.py` (199行) - 单词学习功能
 
 **具体问题**:
 ```python
@@ -90,7 +90,7 @@ def main(github_token, repo_name, weather_message, tele_token, tele_chat_id, dry
 
 # 问题2: 配置分散
 UNSPLASH_ACCESS_KEY = os.environ.get("UNSPLASH_ACCESS_KEY")  # 在文件顶部
-GEMINI_IMAGEN_API_KEY = os.environ.get("GEMINI_IMAGEN_API_KEY")  # 在另一个位置（当前实现）
+GROK_API_KEY = os.environ.get("GROK_API_KEY")               # 在另一个位置
 ```
 
 **影响分析**:
@@ -109,7 +109,7 @@ GEMINI_IMAGEN_API_KEY = os.environ.get("GEMINI_IMAGEN_API_KEY")  # 在另一个�
 class ContentGenerationService:
     def __init__(self, config: ContentConfig):
         self.generators = [
-            GeminiImagenGenerator(config.gemini_imagen),
+            GrokImageGenerator(config.grok),
             UnsplashImageGenerator(config.unsplash),
             StaticImageGenerator(config.static)
         ]
@@ -187,9 +187,9 @@ class ErrorHandler:
 **具体问题**:
 ```python
 # 当前的日志记录
-logger.info(f"Successfully generated Gemini Imagen image on attempt {attempt + 1}")
-logger.warning(f"Gemini Imagen generation returned no result (attempt {attempt + 1})")
-logger.error("All Gemini Imagen generation attempts failed")
+logger.info(f"Successfully generated Grok image on attempt {attempt + 1}")
+logger.warning(f"Grok image generation returned no result (attempt {attempt + 1})")
+logger.error("All Grok image generation attempts failed")
 
 # 缺失的指标
 # - API调用成功率
@@ -217,14 +217,14 @@ logger.error("All Gemini Imagen generation attempts failed")
 
 ### 1. API选择策略 - 多供应商并行 ✅
 
-**决策**: 同时集成 Gemini Imagen（OpenAI 兼容）、OpenAI、Unsplash 等多个API
+**决策**: 同时集成Grok、OpenAI、Unsplash等多个API
 **结果**: 成功，提高了系统可靠性
 
 **决策过程回顾**:
 ```python
 # 实现了智能的API选择逻辑
 sources = [
-    (generate_gemini_imagen, "AI生成"),
+    (generate_grok_image, "AI生成"),
     (get_unsplash_image, "智能匹配"),
     (get_static_image, "静态备选")
 ]
@@ -245,7 +245,7 @@ OUT_DIR/
 ├── 2025-01-19/
 │   └── unsplash_1768791762_0.jpg
 ├── 2025-01-20/
-│   └── gemini_imagen_1768877843_0.jpg
+│   └── grok_1768877843_0.jpg
 ```
 
 **局限性**:
@@ -307,7 +307,7 @@ OUT_DIR/
 ```
 
 **性能瓶颈**:
-1. **外部API调用**: Gemini Imagen 图片生成是主要瓶颈
+1. **外部API调用**: Grok图片生成是主要瓶颈
 2. **串行处理**: 当前采用串行处理，无法并行优化
 3. **重试机制**: 指数退避增加了总体延迟
 
@@ -316,7 +316,7 @@ OUT_DIR/
 # 建议的并行处理架构
 async def generate_content_parallel(sentence: str):
     tasks = [
-        asyncio.create_task(generate_gemini_imagen(sentence)),
+        asyncio.create_task(generate_grok_image(sentence)),
         asyncio.create_task(get_unsplash_image(sentence)),
         asyncio.create_task(prepare_static_fallback())
     ]
@@ -350,7 +350,7 @@ async def generate_content_parallel(sentence: str):
 **API密钥管理**:
 ```python
 # 通过环境变量管理敏感信息
-GEMINI_IMAGEN_API_KEY = os.environ.get("GEMINI_IMAGEN_API_KEY")
+GROK_API_KEY = os.environ.get("GROK_API_KEY")
 UNSPLASH_ACCESS_KEY = os.environ.get("UNSPLASH_ACCESS_KEY")
 ```
 

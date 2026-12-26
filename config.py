@@ -4,14 +4,13 @@ Moning 项目统一配置管理模块
 """
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional, List
 from pathlib import Path
 
 
-DEFAULT_GEMINI_IMAGEN_BASE = "https://ai.huan666.de/v1"
-DEFAULT_GEMINI_IMAGEN_MODEL = "nano-banana"
-DEFAULT_FENXI_MODEL = "grok-4.1-thinking"
+DEFAULT_FENXI_MODEL = "deepseek-v4.1-flash-1214"
+DEFAULT_LE_BASE = "https://elysia.h-e.top/v1"
 
 
 def _normalize_openai_base_url(base_url: Optional[str], default: str) -> str:
@@ -32,24 +31,15 @@ class APIConfig:
 
 
 @dataclass
-class GeminiImagenConfig(APIConfig):
-    """Gemini Imagen API 配置"""
-    model: str = "gemini-imagen"
+class MengmaaiConfig(APIConfig):
+    base_url: str = "https://mengmaai.pro/v1"
+    model: str = "gpt-image-2.6-flare"
 
     @classmethod
-    def from_env(cls) -> 'GeminiImagenConfig':
-        model = os.environ.get("GEMINI_IMAGEN_MODEL", DEFAULT_GEMINI_IMAGEN_MODEL)
-        if not model:
-            model = DEFAULT_GEMINI_IMAGEN_MODEL
+    def from_env(cls) -> 'MengmaaiConfig':
         return cls(
-            base_url=_normalize_openai_base_url(
-                os.environ.get("GEMINI_IMAGEN_API_BASE"),
-                DEFAULT_GEMINI_IMAGEN_BASE
-            ),
-            api_key=os.environ.get("GEMINI_IMAGEN_API_KEY"),
-            model=model,
-            timeout=int(os.environ.get("GEMINI_IMAGEN_TIMEOUT", "60")),
-            max_retries=int(os.environ.get("GEMINI_IMAGEN_MAX_RETRIES", "3"))
+            base_url=os.environ.get("MENGMAAI_API_BASE", "").strip().rstrip("/") or cls.base_url,
+            api_key=os.environ.get("MENGMAAI_API_KEY", "").strip() or None,
         )
 
 
@@ -72,23 +62,19 @@ class UnsplashConfig(APIConfig):
 
 @dataclass
 class OpenAIConfig(APIConfig):
-    """OpenAI API 配置"""
-    model: str = "gpt-4"
+    """le 提供的 OpenAI 兼容服务，仅用于生成英文绘图提示词。"""
+    model: str = DEFAULT_FENXI_MODEL
+    max_retries: int = 0
 
     @classmethod
     def from_env(cls) -> 'OpenAIConfig':
-        model = os.environ.get("FENXI_MODEL", DEFAULT_FENXI_MODEL)
-        if not model:
-            model = DEFAULT_FENXI_MODEL
         return cls(
             base_url=_normalize_openai_base_url(
-                os.environ.get("OPENAI_API_BASE"),
-                DEFAULT_GEMINI_IMAGEN_BASE
+                os.environ.get("LE_API_BASE", "").strip(), DEFAULT_LE_BASE
             ),
-            api_key=os.environ.get("OPENAI_API_KEY"),
-            model=model,
-            timeout=int(os.environ.get("OPENAI_TIMEOUT", "60")),
-            max_retries=int(os.environ.get("OPENAI_MAX_RETRIES", "3"))
+            api_key=os.environ.get("LE_API_KEY", "").strip() or None,
+            model=os.environ.get("FENXI_MODEL", "").strip() or DEFAULT_FENXI_MODEL,
+            timeout=60
         )
 
 
@@ -171,18 +157,18 @@ class AppConfig:
 class MoningConfig:
     """Moning 项目完整配置"""
     app: AppConfig
-    gemini_imagen: GeminiImagenConfig
     unsplash: UnsplashConfig
     openai: OpenAIConfig
     github: GitHubConfig
     telegram: TelegramConfig
+    mengmaai: MengmaaiConfig = field(default_factory=MengmaaiConfig)
 
     @classmethod
     def from_env(cls) -> 'MoningConfig':
         """从环境变量创建完整配置"""
         return cls(
             app=AppConfig.from_env(),
-            gemini_imagen=GeminiImagenConfig.from_env(),
+            mengmaai=MengmaaiConfig.from_env(),
             unsplash=UnsplashConfig.from_env(),
             openai=OpenAIConfig.from_env(),
             github=GitHubConfig.from_env(),
@@ -193,13 +179,7 @@ class MoningConfig:
         """验证配置完整性，返回错误列表"""
         errors = []
 
-        # 检查必需的 API 密钥
-        if not self.gemini_imagen.api_key:
-            errors.append("GEMINI_IMAGEN_API_KEY is required")
-
-        if not self.unsplash.api_key:
-            errors.append("UNSPLASH_ACCESS_KEY is required")
-
+        # 图片服务均可选；缺少所有图片密钥时仍可使用静态图。
         if not self.github.token:
             errors.append("GITHUB_TOKEN is required")
 
