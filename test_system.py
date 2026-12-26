@@ -22,6 +22,24 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
+def test_checkin_content_daily_quote():
+    """离线验证打卡内容包含传入的每日格言。"""
+    from datetime import timedelta
+    from unittest.mock import patch
+
+    with patch("publishing_service.pendulum") as clock:
+        now = clock.now.return_value
+        now.year = 2025
+        now.day_of_year = 2
+        now.format.return_value = "2025-01-02 00:00:00"
+        now.__sub__.return_value = timedelta(days=1)
+        clock.datetime.return_value.__sub__.return_value = timedelta(days=365)
+
+        quote = "千里之行，始于足下。"
+        content = create_checkin_content(sentence="春眠不觉晓", daily_quote=quote)
+        assert f"💬 每日格言:\r\n{quote}" in content.text
+
+
 def test_config_system():
     """测试配置系统"""
     print("\n=== 测试配置系统 ===")

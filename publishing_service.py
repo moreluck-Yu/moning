@@ -208,12 +208,20 @@ class TelegramPublisher(Publisher):
                     )
             elif content.image_url:
                 # 使用图片 URL
-                message = self.bot.send_photo(
-                    chat_id=self.config.telegram.chat_id,
-                    photo=content.image_url,
-                    caption=content.text,
-                    parse_mode='Markdown'
-                )
+                try:
+                    message = self.bot.send_photo(
+                        chat_id=self.config.telegram.chat_id,
+                        photo=content.image_url,
+                        caption=content.text,
+                        parse_mode='Markdown'
+                    )
+                except Exception as e:
+                    logger.warning(f"Telegram send_photo failed, fallback to text-only: {e}")
+                    message = self.bot.send_message(
+                        chat_id=self.config.telegram.chat_id,
+                        text=content.text,
+                        parse_mode='Markdown'
+                    )
             else:
                 # 只发送文字
                 message = self.bot.send_message(
@@ -360,6 +368,17 @@ class PublishingService:
                 if result.success:
                     successful_count += 1
                     logger.info(f"Successfully published to {platform_name}")
+
+                    # GitHub 成功后，尝试使用 camo 代理 URL 供后续平台使用
+                    if platform_name == "github" and content.image_url and result.url:
+                        camo_url = self._extract_camo_url(
+                            comment_url=result.url,
+                            comment_id=(result.metadata or {}).get("comment_id"),
+                            repo_name=self.config.github.repo_name
+                        )
+                        if camo_url:
+                            logger.info("Using GitHub camo URL for downstream platforms")
+                            content.image_url = camo_url
                 else:
                     logger.warning(f"Failed to publish to {platform_name}: {result.message}")
 
@@ -377,6 +396,53 @@ class PublishingService:
 
         logger.info(f"Publishing completed: {successful_count}/{len(target_publishers)} platforms succeeded")
         return results
+
+    def _extract_camo_url(
+        self,
+        comment_url: str,
+        comment_id: Optional[int],
+        repo_name: Optional[str]
+    ) -> Optional[str]:
+        """从 GitHub 评论提取 camo 图片 URL"""
+        try:
+            if comment_id and repo_name:
+                api_url = f"https://api.github.com/repos/{repo_name}/issues/comments/{comment_id}"
+                headers = {
+                    "User-Agent": "moning-bot/1.0",
+                    "Accept": "application/vnd.github.v3.html+json"
+                }
+                if self.config.github.token:
+                    headers["Authorization"] = f"token {self.config.github.token}"
+
+                api_response = requests.get(api_url, headers=headers, timeout=15)
+                if api_response.status_code == 200:
+                    body_html = api_response.json().get("body_html", "")
+                    import re
+                    match = re.search(r"https://camo.githubusercontent.com/[^\"]+", body_html)
+                    if match:
+                        return match.group(0)
+
+            headers = {
+                "User-Agent": "moning-bot/1.0",
+                "Accept": "text/html"
+            }
+            if self.config.github.token:
+                headers["Authorization"] = f"token {self.config.github.token}"
+
+            response = requests.get(comment_url, headers=headers, timeout=15)
+            response.raise_for_status()
+
+            import re
+            match = re.search(r"https://camo.githubusercontent.com/[^\"]+", response.text)
+            if match:
+                return match.group(0)
+
+            logger.warning("No camo URL found in GitHub comment page")
+            return None
+
+        except Exception as e:
+            logger.warning(f"Failed to extract camo URL: {e}")
+            return None
 
     def get_available_platforms(self) -> List[str]:
         """获取可用的发布平台列表"""
@@ -414,6 +480,7 @@ def create_checkin_content(
     image_path: Optional[Path] = None,
     image_url: Optional[str] = None,
     weather_message: str = "",
+    daily_quote: str = "",
     timezone: str = "Asia/Shanghai"
 ) -> PublishContent:
     """创建打卡内容"""
@@ -449,6 +516,9 @@ def create_checkin_content(
 
     if weather_message:
         message_parts.extend(["", "🌤️ 天气信息:", weather_message])
+
+    if daily_quote:
+        message_parts.extend(["", "💬 每日格言:", daily_quote])
 
     text = "\r\n".join(message_parts)
 
