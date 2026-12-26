@@ -6,6 +6,7 @@ Moning 项目测试脚本
 import os
 import sys
 import logging
+import unittest
 from pathlib import Path
 
 # 添加项目根目录到 Python 路径
@@ -20,6 +21,38 @@ from metrics import init_metrics, get_metrics
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+
+class ErrorLoggingTest(unittest.TestCase):
+    def test_log_record_fields(self):
+        from error_handler import ErrorContext, ErrorSeverity, NetworkError, PublishingError
+
+        context = ErrorContext("publish", "Telegram", user_data={"name": "private-data"})
+        timeout = TimeoutError("write timeout token=private-data")
+        publishing = PublishingError("send failed", context=context, severity=ErrorSeverity.HIGH)
+        for source, expected, level, detail in (
+            (timeout, NetworkError, logging.WARNING, "TimeoutError"),
+            (publishing, PublishingError, logging.ERROR, "send failed"),
+        ):
+            with self.subTest(error=expected.__name__):
+                with self.assertLogs("error_handler", level="INFO") as logs:
+                    with self.assertRaises(expected) as caught:
+                        ErrorHandler().handle_error(source, context)
+                error = caught.exception
+                if source is timeout:
+                    self.assertIs(error.original_error, timeout)
+                record, = logs.records
+                self.assertEqual(record.levelno, level)
+                self.assertEqual(record.name, "error_handler")
+                self.assertIn("Telegram: " + detail, record.getMessage())
+                self.assertIn("%s", record.msg)
+                self.assertEqual(record.context, {"operation": "publish", "component": "Telegram"})
+                self.assertEqual(record.error_category, error.category.value)
+                self.assertEqual(record.severity, error.severity.value)
+                self.assertEqual(record.recoverable, error.recoverable)
+                self.assertEqual(record.timestamp, error.timestamp)
+                self.assertEqual(record.original_error, "TimeoutError" if source is timeout else None)
+                self.assertNotIn("private-data", repr(vars(record)))
 
 
 def test_checkin_content_daily_quote():
