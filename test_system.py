@@ -40,6 +40,50 @@ def test_checkin_content_daily_quote():
         assert f"💬 每日格言:\r\n{quote}" in content.text
 
 
+def test_mengmaai_payload_and_retries():
+    """离线检查请求参数、重试上限和日志白名单。"""
+    from unittest import TestCase
+    from unittest.mock import Mock, call, patch
+    import content_service as service
+
+    config = Mock()
+    config.mengmaai = Mock(api_key="dummy-key", base_url="https://mock.invalid", model="mock-model")
+    config.app = Mock(max_retry_attempts=3, retry_delay_base=2, image_generation_timeout=30)
+    generator = service.MengmaaiImageGenerator(config)
+    payload = {"model": "mock-model", "prompt": "private-text", "resolution": "2k",
+               "size": "2048x1536", "n": 1}
+    cases = [(s, 1) for s in (400, 404, 413, 422)]
+    cases += [(s, 3) for s in (408, 409, 425, 429, 500, 503, None)]
+    for status, expected in cases:
+        response = Mock(status_code=status)
+        response.json.return_value = {"error": {"code": "invalid_size", "param": "size",
+                                                "message": "private-text"}}
+        if status == 404:
+            response.json.side_effect = ValueError("private-text")
+        if status == 422:
+            response.json.return_value = {"code": "private-text", "param": ["private-text"]}
+        failure = None
+        if status in (422, None):
+            failure = ConnectionError("https://mock.invalid/?private-text")
+            failure.response = response if status else None
+        with patch.dict(os.environ, {}, clear=True), \
+                patch.object(generator, "_prepare_prompt", return_value={"prompt": payload["prompt"]}) as prepare, \
+                patch.object(service.requests, "post", return_value=response, side_effect=failure) as post, \
+                patch.object(service.time, "sleep") as sleep, \
+                TestCase().assertLogs(service.logger, level="WARNING") as logs:
+            assert generator.generate(service.ContentRequest(sentence="private-text")) is None
+        prepare.assert_called_once()
+        assert post.call_count == expected, status
+        assert all(c.kwargs["json"] == payload for c in post.call_args_list)
+        assert sleep.call_args_list == [call(2 ** i) for i in range(expected - 1)]
+        text = "\n".join(logs.output)
+        assert not any(word in text for word in ("private-text", "dummy-key", "Bearer", "mock.invalid"))
+        if status == 400:
+            assert "status=400 category=http_error code=invalid_size param=size" in text
+        if status in (404, 422):
+            assert "code=unknown param=unknown" in text
+
+
 def test_config_system():
     """测试配置系统"""
     print("\n=== 测试配置系统 ===")

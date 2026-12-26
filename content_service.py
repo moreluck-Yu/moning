@@ -377,6 +377,26 @@ Avoid: text, characters, people, modern elements."""
                 return url, None
         return None, None
 
+    @staticmethod
+    def _log_http_failure(response, status: int, attempt: int) -> bool:
+        """只记录固定枚举，返回是否应停止重试。"""
+        try:
+            data = response.json()
+        except Exception:
+            data = None
+        error = data.get("error", data) if isinstance(data, dict) else None
+        fields = error if isinstance(error, dict) else {}
+        code = fields.get("code")
+        param = fields.get("param")
+        if code not in ("invalid_request_error", "invalid_parameter", "invalid_value",
+                        "invalid_size", "unsupported_size", "model_not_found", "rate_limit_exceeded"):
+            code = "unknown"
+        if param not in ("size", "resolution", "model", "n", "prompt"):
+            param = "unknown"
+        logger.warning("Mengmaai attempt=%d status=%d category=http_error code=%s param=%s",
+                       attempt, status, code, param)
+        return 400 <= status < 500 and status not in (408, 409, 425, 429)
+
     def generate(self, request: ContentRequest) -> Optional[GeneratedContent]:
         if not self.is_available():
             return None
@@ -384,7 +404,7 @@ Avoid: text, characters, people, modern elements."""
         prepared = self._prepare_prompt(request)
         payload = {
             "model": api.model, "prompt": prepared["prompt"],
-            "resolution": "2k", "size": "2048 × 1536", "n": 1,
+            "resolution": "2k", "size": "2048x1536", "n": 1,
         }
         attempts = self.config.app.max_retry_attempts
         for attempt in range(attempts):
@@ -397,13 +417,16 @@ Avoid: text, characters, people, modern elements."""
                     allow_redirects=False,
                 )
                 status = response.status_code
-                if status < 200 or status >= 300:
-                    logger.warning("Mengmaai attempt=%d status=%d category=http_error", attempt + 1, status)
+                if type(status) is not int or not 100 <= status <= 599:
+                    raise ValueError("Invalid HTTP status")
+                if not 200 <= status < 300:
+                    if self._log_http_failure(response, status, attempt + 1):
+                        return None
                 else:
                     try:
                         result = response.json()
-                    except Exception as exc:
-                        logger.warning("Mengmaai attempt=%d status=%d category=parse_error exception_type=%s", attempt + 1, status, type(exc).__name__)
+                    except Exception:
+                        logger.warning("Mengmaai attempt=%d status=%d category=parse_error", attempt + 1, status)
                     else:
                         url, path = self._resolve(result)
                         if url or path:
@@ -415,10 +438,14 @@ Avoid: text, characters, people, modern elements."""
                         category = "provider_error" if isinstance(result, dict) and result.get("error") else "no_image"
                         logger.warning("Mengmaai attempt=%d status=%d category=%s", attempt + 1, status, category)
             except Exception as exc:
-                http = getattr(getattr(exc, "response", None), "status_code", None)
-                category = "response_error" if status is not None else ("http_error" if http else "request_error")
-                logger.warning("Mengmaai attempt=%d status=%s category=%s exception_type=%s",
-                               attempt + 1, status or http or "unknown", category, type(exc).__name__)
+                response = getattr(exc, "response", None)
+                http = getattr(response, "status_code", None)
+                if type(http) is int and 100 <= http <= 599 and not 200 <= http < 300:
+                    if self._log_http_failure(response, http, attempt + 1):
+                        return None
+                else:
+                    category = "response_error" if status is not None else "request_error"
+                    logger.warning("Mengmaai attempt=%d category=%s", attempt + 1, category)
             if attempt + 1 < attempts:
                 time.sleep(self.config.app.retry_delay_base ** attempt)
         return None
